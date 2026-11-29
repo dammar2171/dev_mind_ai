@@ -1,5 +1,21 @@
 import app from './app.js'
+import dotenv from 'dotenv';
+import config from './config/config.js';
+import { connectDb } from './config/db.js';
 
-app.listen(5000,()=>{
-  console.log("server running successfully!")
+dotenv.config();
+
+const startServer = async():Promise<void> =>{
+  try {
+    await connectDb();
+
+    app.listen(config.port,()=>{
+    console.log(`Server is runnning on ${config.port}`);
 })
+  } catch (error:unknown) {
+    console.log("Server startup failed!",error)
+    process.exit(1);
+  }
+}
+
+startServer();
