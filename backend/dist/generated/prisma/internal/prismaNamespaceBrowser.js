@@ -39,7 +39,8 @@ export const JsonNull = runtime.JsonNull;
  */
 export const AnyNull = runtime.AnyNull;
 export const ModelName = {
-    User: 'User'
+    User: 'User',
+    RefreshToken: 'RefreshToken'
 };
 /*
  * Enums
@@ -54,10 +55,18 @@ export const UserScalarFieldEnum = {
     id: 'id',
     name: 'name',
     email: 'email',
-    password: 'password',
+    passwordHash: 'passwordHash',
     role: 'role',
     createdAt: 'createdAt',
     updatedAt: 'updatedAt'
+};
+export const RefreshTokenScalarFieldEnum = {
+    id: 'id',
+    userId: 'userId',
+    tokenHash: 'tokenHash',
+    expiresAt: 'expiresAt',
+    revokedAt: 'revokedAt',
+    createdAt: 'createdAt'
 };
 export const SortOrder = {
     asc: 'asc',
@@ -66,4 +75,8 @@ export const SortOrder = {
 export const QueryMode = {
     default: 'default',
     insensitive: 'insensitive'
+};
+export const NullsOrder = {
+    first: 'first',
+    last: 'last'
 };
