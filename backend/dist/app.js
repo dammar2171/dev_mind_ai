@@ -6,9 +6,9 @@ import cors from 'cors';
 import authRoutes from './routes/auth.routes.js';
 const app = express();
 app.use(cors({
-    origin: "http://localhost:3000/",
+    origin: "http://localhost:3000",
     methods: ["POST", "GET", "PATCH", "DELETE"],
-    credentials: true
+    credentials: true,
 }));
 app.use(helmet());
 app.use(express.json());

@@ -1,7 +1,8 @@
 import bcrypt from "bcrypt";
 import prisma from "../config/db.js";
-import { RegisterUserData } from "../types/user.types.js";
+import { LoginUserData, RegisterUserData } from "../types/user.types.js";
 import { AppError } from "../utils/AppError.js";
+import { generateToken } from "../utils/jwt.js";
 
 const registerUser = async (data: RegisterUserData) => {
   const existingUser = await prisma.user.findUnique({
@@ -30,7 +31,32 @@ const registerUser = async (data: RegisterUserData) => {
     },
   });
 
-  return user;
+  const token = generateToken({ userId: user.id, role: user.role });
+
+  return { token, user };
 };
 
-export default { registerUser };
+const loginUser = async (data: LoginUserData) => {
+  const existingUser = await prisma.user.findUnique({
+    where: {
+      email: data.email,
+    },
+  });
+
+  if (!existingUser) {
+    throw new AppError(401, "Invalid email or password");
+  }
+
+  const isPasswordValid = await bcrypt.compare(data.password, existingUser.passwordHash);
+
+  if (!isPasswordValid) {
+    throw new AppError(401, "Invalid email or password");
+  }
+
+  const token = generateToken({ userId: existingUser.id, role: existingUser.role });
+  const { passwordHash: _, ...user } = existingUser;
+
+  return { token, user };
+};
+
+export default { registerUser, loginUser };

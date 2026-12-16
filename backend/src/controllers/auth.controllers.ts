@@ -15,4 +15,15 @@ const registerUser = asyncHandler(async (req: Request, res: Response) => {
   res.status(201).json(response);
 });
 
-export default { registerUser };
+const loginUser = asyncHandler(async(req:Request,res:Response)=>{
+  const user = await authServices.loginUser(req.body);
+
+  const response : ApiResponse<typeof user>={
+    success:true,
+    message:"Logged in successfully!",
+    data:user
+  }
+  res.status(200).json(response);
+});
+
+export default { registerUser,loginUser };

@@ -9,4 +9,13 @@ const registerUser = asyncHandler(async (req, res) => {
     };
     res.status(201).json(response);
 });
-export default { registerUser };
+const loginUser = asyncHandler(async (req, res) => {
+    const user = await authServices.loginUser(req.body);
+    const response = {
+        success: true,
+        message: "Logged in successfully!",
+        data: user
+    };
+    res.status(200).json(response);
+});
+export default { registerUser, loginUser };
