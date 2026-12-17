@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+:root {
+  --background: #080B0A;
+  --surface: #0D1210;
+  --surface-elevated: #141B17;
+  --primary: #39FF88;
+  --secondary: #00D9C0;
+  --foreground: #E5F0E8;
+  --muted: #829188;
+  --border: #202B24;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
