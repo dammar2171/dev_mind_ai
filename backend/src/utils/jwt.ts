@@ -1,31 +1,60 @@
-import jwt, { JwtPayload, Secret, SignOptions } from 'jsonwebtoken';
+import { randomUUID } from 'node:crypto';
+import jwt, { JwtPayload, SignOptions } from 'jsonwebtoken';
 import config from '../config/config.js';
 
-export interface CustomJwtPayload extends JwtPayload {
+export interface TokenData {
   userId: string;
   role: 'user' | 'admin';
 }
 
-const JWT_SECRET: Secret = config.jwt_secret;
+export interface CustomJwtPayload extends JwtPayload, TokenData {}
 
-export function generateToken(
-  payload: Omit<CustomJwtPayload, keyof JwtPayload>,
-  expiresIn: SignOptions['expiresIn'] = '1h'
-): string {
-  return jwt.sign(payload, JWT_SECRET, {
-    expiresIn,
+const sign = (
+  payload: TokenData & { jti?: string },
+  secret: string,
+  expiresIn: string
+): string =>
+  jwt.sign(payload, secret, {
+    expiresIn: expiresIn as SignOptions['expiresIn'],
     algorithm: 'HS256',
   });
-}
 
+const verify = (token: string, secret: string): CustomJwtPayload => {
+  const decoded = jwt.verify(token, secret);
 
-export function verifyToken(token: string): CustomJwtPayload {
-  const decoded = jwt.verify(token, JWT_SECRET);
-
-  // jwt.verify can return a string or JwtPayload; narrow the type
-  if (typeof decoded === 'string') {
-    throw new Error('Invalid token payload format');
+  if (
+    typeof decoded === 'string' ||
+    typeof decoded.userId !== 'string' ||
+    (decoded.role !== 'user' && decoded.role !== 'admin')
+  ) {
+    throw new Error('Invalid token payload');
   }
 
   return decoded as CustomJwtPayload;
-}
+};
+
+export const generateAccessToken = (payload: TokenData): string =>
+  sign(payload, config.jwtSecret, config.jwtExpiresIn);
+
+export const generateRefreshToken = (payload: TokenData): string =>
+  sign(
+    { ...payload, jti: randomUUID() },
+    config.jwtRefreshSecret,
+    config.jwtRefreshExpiresIn
+  );
+
+export const verifyAccessToken = (token: string): CustomJwtPayload =>
+  verify(token, config.jwtSecret);
+
+export const verifyRefreshToken = (token: string): CustomJwtPayload =>
+  verify(token, config.jwtRefreshSecret);
+
+export const getTokenExpiryDate = (token: string): Date => {
+  const decoded = jwt.decode(token);
+
+  if (!decoded || typeof decoded === 'string' || typeof decoded.exp !== 'number') {
+    throw new Error('Token has no expiry date');
+  }
+
+  return new Date(decoded.exp * 1000);
+};

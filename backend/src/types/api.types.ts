@@ -1,6 +1,6 @@
-export interface ApiResponse<T = null>{
-  success:Boolean,
-  message:String,
-  data?:T,
-  details?:unknown
+export interface ApiResponse<T = null> {
+  success: boolean;
+  message: string;
+  data?: T;
+  details?: unknown;
 }

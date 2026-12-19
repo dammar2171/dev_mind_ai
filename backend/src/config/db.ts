@@ -2,13 +2,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import config from "./config.js";
 import { PrismaClient } from "../generated/prisma/client.js";
 
-const connectionString = config.database_url || "";
-
-if(!connectionString){
-  throw Error("Database URL is missing...")
-}
-
-const adapter = new PrismaPg({connectionString});
+const adapter = new PrismaPg({ connectionString: config.databaseUrl });
 
 const prisma = new PrismaClient({adapter});
 
