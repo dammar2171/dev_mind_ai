@@ -23,4 +23,10 @@ const refreshToken = asyncHandler(async (req: Request, res: Response) => {
   send(res, 200, 'Access token refreshed successfully', data);
 });
 
-export default { registerUser, loginUser, refreshToken };
+const logout = asyncHandler(async(req:Request,res:Response)=>{
+  const data = await authServices.logout(req.body.refreshToken);
+
+  send(res,200,"Account logout successfully!",data);
+})
+
+export default { registerUser, loginUser, refreshToken, logout };

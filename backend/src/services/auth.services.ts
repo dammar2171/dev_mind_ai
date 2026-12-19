@@ -129,4 +129,27 @@ const refreshToken = async (token: string) => {
   return tokens;
 };
 
-export default { registerUser, loginUser, refreshToken };
+const logout = async (token: string) => {
+  const payload = validateRefreshToken(token);
+  const tokenHash = hashToken(token);
+
+  const storedToken = await prisma.refreshToken.findUnique({
+    where: { tokenHash },
+  });
+
+  if (
+    !storedToken ||
+    storedToken.userId !== payload.userId ||
+    storedToken.revokedAt ||
+    storedToken.expiresAt <= new Date()
+  ) {
+    throw new AppError(401, 'Invalid or expired refresh token');
+  }
+
+  await prisma.refreshToken.update({
+    where: { id: storedToken.id },
+    data: { revokedAt: new Date() },
+  });
+};
+
+export default { registerUser, loginUser, refreshToken, logout };

@@ -8,5 +8,6 @@ const router = express.Router();
 router.post('/register', validate(registerSchema), authControllers.registerUser);
 router.post('/login', validate(loginSchema), authControllers.loginUser);
 router.post('/refresh-token', validate(refreshTokenSchema), authControllers.refreshToken);
+router.post("/logout",validate(refreshTokenSchema),authControllers.logout);
 
 export default router;
