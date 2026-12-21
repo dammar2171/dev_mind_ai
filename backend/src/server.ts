@@ -10,7 +10,7 @@ const startServer = async():Promise<void> =>{
     await connectDb();
 
     app.listen(config.port,()=>{
-    console.log(`Server is runnning on ${config.port}`);
+    console.log(`Server is running on ${config.port}`);
 })
   } catch (error:unknown) {
     console.log("Server startup failed!",error)

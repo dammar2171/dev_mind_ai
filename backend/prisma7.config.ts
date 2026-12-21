@@ -10,6 +10,6 @@ export default defineConfig({
     path: "prisma/migrations",
   },
   datasource: {
-    url: String(configuration.database_url),
+    url: configuration.databaseUrl,
   },
 });

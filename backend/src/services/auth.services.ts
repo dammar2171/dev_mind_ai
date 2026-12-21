@@ -9,15 +9,7 @@ import {
   getTokenExpiryDate,
   verifyRefreshToken,
 } from '../utils/jwt.js';
-
-const userFields = {
-  id: true,
-  name: true,
-  email: true,
-  role: true,
-  createdAt: true,
-  updatedAt: true,
-} as const;
+import { publicUserFields } from './user.services.js';
 
 const hashToken = (token: string): string =>
   createHash('sha256').update(token).digest('hex');
@@ -70,7 +62,7 @@ const registerUser = async (data: RegisterUserData) => {
       email: data.email,
       passwordHash,
     },
-    select: userFields,
+    select: publicUserFields,
   });
 
   const tokens = await issueTokens(user);
@@ -81,7 +73,7 @@ const registerUser = async (data: RegisterUserData) => {
 const loginUser = async (data: LoginUserData) => {
   const user = await prisma.user.findUnique({
     where: { email: data.email },
-    select: { ...userFields, passwordHash: true },
+    select: { ...publicUserFields, passwordHash: true },
   });
 
   if (!user || !(await bcrypt.compare(data.password, user.passwordHash))) {

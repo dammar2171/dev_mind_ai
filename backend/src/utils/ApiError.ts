@@ -1,11 +1,11 @@
-export class ApiError extends Error {
-  constructor(
-    public statusCode: number,
-    message: string,
-    public details?: unknown
-  ) {
-    super(message);
-    this.name = "ApiError";
-    Error.captureStackTrace(this, this.constructor);
+import { AppError } from './AppError.js';
+
+export class ApiError extends AppError {
+  public details?: unknown;
+
+  constructor(statusCode: number, message: string, details?: unknown) {
+    super(statusCode, message);
+    this.name = 'ApiError';
+    this.details = details;
   }
 }

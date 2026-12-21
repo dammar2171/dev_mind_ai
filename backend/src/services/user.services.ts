@@ -1,16 +1,26 @@
-import prisma from "../config/db.js";
-import { AppError } from "../utils/AppError.js";
+import prisma from '../config/db.js';
+import { AppError } from '../utils/AppError.js';
 
-const getprofile = async(userId:string)=>{
-  const user = await prisma.user.findUnique({where:{
-    id:userId
-  }});
+export const publicUserFields = {
+  id: true,
+  name: true,
+  email: true,
+  role: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
 
-  if(!user){
-    throw new AppError(404,"User not found!");
+const getprofile = async (userId: string) => {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: publicUserFields,
+  });
+
+  if (!user) {
+    throw new AppError(404, 'User not found!');
   }
 
   return user;
-}
+};
 
-export default {getprofile};
+export default { getprofile };

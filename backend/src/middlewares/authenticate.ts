@@ -1,38 +1,42 @@
-import { Request, Response, NextFunction } from "express";
-import jwt, { JwtPayload } from "jsonwebtoken";
+import { Request, Response, NextFunction } from 'express';
+import { AppError } from '../utils/AppError.js';
+import { verifyAccessToken, CustomJwtPayload } from '../utils/jwt.js';
 
-type UserRole = "user" | "admin";
+export type AuthenticatedRequest = Request & { user: CustomJwtPayload };
 
-export interface AuthenticatedRequest extends Request {
-  user?: JwtPayload & { role: UserRole };
-}
+export const getAuthenticatedUserId = (req: Request): string => {
+  const userId = req.user?.userId;
 
-export const protect = (
-  req: AuthenticatedRequest,
-  res: Response,
-  next: NextFunction
-) => {
-  const authorization = req.headers.authorization;
-
-  if (!authorization?.startsWith("Bearer ")) {
-    return res.status(401).json({ message: "Authentication required" });
+  if (!userId) {
+    throw new AppError(401, 'Authentication required');
   }
 
-  const token = authorization.split(" ")[1];
+  return userId;
+};
+
+export const protect = (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void => {
+  const authorization = req.headers.authorization;
+
+  if (!authorization?.startsWith('Bearer ')) {
+    res.status(401).json({ message: 'Authentication required' });
+    return;
+  }
+
+  const token = authorization.slice(7).trim();
+
+  if (!token) {
+    res.status(401).json({ message: 'Authentication required' });
+    return;
+  }
 
   try {
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET as string
-    ) as JwtPayload & { role: UserRole };
-
-    if (!decoded.role || !["user", "admin"].includes(decoded.role)) {
-      return res.status(403).json({ message: "Invalid user role" });
-    }
-
-    req.user = decoded;
-    return next();
-  } catch (error) {
-    return res.status(401).json({ message: "Invalid or expired token" });
+    req.user = verifyAccessToken(token);
+    next();
+  } catch {
+    res.status(401).json({ message: 'Invalid or expired token' });
   }
 };
