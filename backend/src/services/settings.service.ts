@@ -22,8 +22,12 @@ export const updateSettingsService = async (
   input: UpdateSettingsInput
 ) => {
   if (input.defaultModelId) {
-    const model = await prisma.aiModel.findFirst({
-      where: { id: input.defaultModelId, isActive: true },
+    const model = await prisma.aIModel.findFirst({
+      where: {
+        id: input.defaultModelId,
+        isActive: true,
+        provider: { isActive: true },
+      },
       select: { id: true },
     });
 

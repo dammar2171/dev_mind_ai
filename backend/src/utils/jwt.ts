@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import jwt, { JwtPayload, SignOptions } from 'jsonwebtoken';
 import config from '../config/config.js';
+import { UserRole } from '../generated/prisma/enums.js';
 
 export interface TokenData {
   userId: string;
-  role: 'user' | 'admin';
+  role: UserRole;
 }
 
 export interface CustomJwtPayload extends JwtPayload, TokenData {}
@@ -25,7 +26,7 @@ const verify = (token: string, secret: string): CustomJwtPayload => {
   if (
     typeof decoded === 'string' ||
     typeof decoded.userId !== 'string' ||
-    (decoded.role !== 'user' && decoded.role !== 'admin')
+    (decoded.role !== UserRole.USER && decoded.role !== UserRole.ADMIN)
   ) {
     throw new Error('Invalid token payload');
   }

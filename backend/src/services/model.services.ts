@@ -1,17 +1,25 @@
 import prisma from '../config/db.js';
 
 const getModels = async () => {
-  return prisma.aiModel.findMany({
-    where: { isActive: true },
+  return prisma.aIModel.findMany({
+    where: { isActive: true, provider: { isActive: true } },
     select: {
       id: true,
-      name: true,
-      provider: true,
+      modelName: true,
+      displayName: true,
       isActive: true,
+      supportsStreaming: true,
+      capabilities: true,
       createdAt: true,
-      updatedAt: true,
+      provider: {
+        select: {
+          id: true,
+          name: true,
+          apiType: true,
+        },
+      },
     },
-    orderBy: { name: 'asc' },
+    orderBy: [{ provider: { name: 'asc' } }, { displayName: 'asc' }],
   });
 };
 

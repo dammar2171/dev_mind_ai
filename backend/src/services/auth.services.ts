@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import bcrypt from 'bcrypt';
 import prisma from '../config/db.js';
+import { UserRole } from '../generated/prisma/enums.js';
 import { LoginUserData, RegisterUserData } from '../types/user.types.js';
 import { AppError } from '../utils/AppError.js';
 import {
@@ -21,7 +22,7 @@ const toPublicUser = <T extends object>(user: T): Omit<T, 'passwordHash'> => {
   return publicUser;
 };
 
-const issueTokens = async (user: { id: string; role: 'user' | 'admin' }) => {
+const issueTokens = async (user: { id: string; role: UserRole }) => {
   const payload = { userId: user.id, role: user.role };
   const accessToken = generateAccessToken(payload);
   const refreshToken = generateRefreshToken(payload);
