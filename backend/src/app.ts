@@ -7,6 +7,7 @@ import cors from 'cors';
 import authRoutes from './routes/auth.routes.js';
 import userRoutes from './routes/user.routes.js';
 import settingsRoutes from './routes/settings.routes.js';
+import modelsRoutes from './routes/model.routes.js';
 
 const app = express();
 
@@ -22,6 +23,7 @@ app.use(express.json());
 app.use("/api/v1/auth",authRoutes);
 app.use("/api/v1/user",userRoutes);
 app.use("/api/v1/settings",settingsRoutes);
+app.use("/api/v1/models",modelsRoutes);
 
 app.get("/api/health",(req,res)=>{
   res.send("Api health is good!")
