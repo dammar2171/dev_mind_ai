@@ -127,7 +127,7 @@ export default function Sidebar() {
           </button>
         </div>
 
-        <div className="flex-1 space-y-1 overflow-y-auto pr-1">
+        <div className="sidebar-scroll flex-1 space-y-1 overflow-y-auto pr-1">
           {conversations.map((conversation, index) => {
             const active = pathname === `/chat/${conversation.id}`;
 

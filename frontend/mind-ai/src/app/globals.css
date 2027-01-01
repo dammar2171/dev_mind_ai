@@ -165,3 +165,25 @@ textarea {
   background: #141b17;
   font-weight: 600;
 }
+
+.sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #3a4540 transparent;
+}
+
+.sidebar-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background: #3a4540;
+  border-radius: 9999px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: #647269;
+}
