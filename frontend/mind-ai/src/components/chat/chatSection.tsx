@@ -1,10 +1,11 @@
-
 "use client";
 
-import { useRef, useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import {
   ArrowUp,
-  Plus,
   Mic,
   MicOff,
   Paperclip,
@@ -14,31 +15,47 @@ import {
   File,
   Terminal,
   Copy,
-  ThumbsUp,
-  ThumbsDown,
-  RefreshCw,
-  Square,
-  Volume2,
   MoreHorizontal,
 } from "lucide-react";
+import {
+  createConversation,
+  createMessage,
+  getConversation,
+  type ChatMessage,
+} from "@/src/lib/chat";
 
 type Attachment = {
   id: string;
   file: File;
 };
 
-type Message = {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  attachments?: Attachment[];
+type ChatSectionProps = {
+  conversationId?: string;
 };
 
-export default function ChatWindow() {
-  const [messages, setMessages] = useState<Message[]>([]);
+const getErrorMessage = (err: unknown) =>
+  err instanceof Error
+    ? err.message
+    : "Something went wrong. Please try again.";
+
+const getFileIcon = (file: File) => {
+  if (file.type.startsWith("image/")) return <ImageIcon size={16} />;
+  if (file.type === "application/pdf") return <FileText size={16} />;
+  return <File size={16} />;
+};
+
+export default function ChatSection({ conversationId }: ChatSectionProps) {
+  const router = useRouter();
+  const [createdConversationId, setCreatedConversationId] = useState<
+    string | undefined
+  >(undefined);
+  const activeConversationId = conversationId ?? createdConversationId;
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [isLoading, setIsLoading] = useState(Boolean(conversationId));
   const [isSending, setIsSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [voiceMode, setVoiceMode] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -46,27 +63,43 @@ export default function ChatWindow() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const hasMessages = messages.length > 0;
+  useEffect(() => {
+    if (!conversationId) return;
+
+    let cancelled = false;
+
+    (async () => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const data = await getConversation(conversationId);
+        if (cancelled) return;
+        setMessages(data.messages ?? []);
+      } catch (err) {
+        if (cancelled) return;
+        setError(getErrorMessage(err));
+        setMessages([]);
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [conversationId]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({
-      behavior: "smooth",
-    });
-  }, [messages]);
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, isSending]);
 
-  const handleFileChange = (
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = Array.from(e.target.files || []);
-
-    const newAttachments = selectedFiles.map((file) => ({
+    const next = selectedFiles.map((file) => ({
       id: crypto.randomUUID(),
       file,
     }));
-
-    setAttachments((prev) => [...prev, ...newAttachments]);
-
-    // Allow selecting the same file again later.
+    setAttachments((prev) => [...prev, ...next]);
     e.target.value = "";
   };
 
@@ -74,85 +107,96 @@ export default function ChatWindow() {
     setAttachments((prev) => prev.filter((item) => item.id !== id));
   };
 
-  const handleSend = () => {
+  const handleSend = async () => {
     const trimmedInput = input.trim();
+    if ((!trimmedInput && attachments.length === 0) || isSending || isLoading)
+      return;
 
-    if ((!trimmedInput && attachments.length === 0) || isSending) {
+    if (attachments.length > 0 && !trimmedInput) {
+      setError("Attachments are not supported yet. Add a message to send.");
       return;
     }
 
-    const userMessage: Message = {
-      id: crypto.randomUUID(),
-      role: "user",
-      content: trimmedInput,
-      attachments: [...attachments],
-    };
+    if (attachments.length > 0) {
+      setError("Attachments are not supported yet and won't be sent.");
+    } else {
+      setError(null);
+    }
 
-    setMessages((prev) => [...prev, userMessage]);
+    const content = trimmedInput;
     setInput("");
-    setAttachments([]);
+    if (textareaRef.current) textareaRef.current.style.height = "auto";
     setIsSending(true);
 
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "auto";
-    }
+    const tempId = `temp-${crypto.randomUUID()}`;
+    const optimistic: ChatMessage = {
+      id: tempId,
+      conversationId: activeConversationId ?? "pending",
+      modelId: null,
+      role: "USER",
+      content,
+      status: "COMPLETED",
+      metadata: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, optimistic]);
 
-    // Temporary response for frontend development.
-    // Replace this with your backend AI API later.
-    window.setTimeout(() => {
-      const assistantMessage: Message = {
-        id: crypto.randomUUID(),
-        role: "assistant",
-        content:
-          "Your message has been received. Connect the Mind AI backend to start generating real AI responses.",
-      };
+    try {
+      let convoId = activeConversationId;
+      if (!convoId) {
+        const conversation = await createConversation();
+        convoId = conversation.id;
+        setCreatedConversationId(convoId);
+        router.replace(`/chat/${convoId}`);
+      }
 
-      setMessages((prev) => [...prev, assistantMessage]);
+      const result = await createMessage(convoId, content);
+      setMessages((prev) => [
+        ...prev.filter((m) => m.id !== tempId),
+        result.userMessage,
+        result.assistantMessage,
+      ]);
+      setAttachments([]);
+    } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      setInput(content);
+      setError(getErrorMessage(err));
+    } finally {
       setIsSending(false);
-    }, 1000);
+    }
   };
 
-  const handleKeyDown = (
-    e: React.KeyboardEvent<HTMLTextAreaElement>
-  ) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      handleSend();
+      void handleSend();
     }
   };
 
-  const handleInputChange = (
-    e: React.ChangeEvent<HTMLTextAreaElement>
-  ) => {
+  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setInput(e.target.value);
     e.target.style.height = "auto";
-    e.target.style.height = `${Math.min(
-      e.target.scrollHeight,
-      180
-    )}px`;
+    e.target.style.height = `${Math.min(e.target.scrollHeight, 180)}px`;
   };
 
   const copyMessage = async (content: string) => {
-    await navigator.clipboard.writeText(content);
+    try {
+      await navigator.clipboard.writeText(content);
+    } catch {
+      // ignore clipboard errors
+    }
   };
 
-  const getFileIcon = (file: File) => {
-    if (file.type.startsWith("image/")) {
-      return <ImageIcon size={16} />;
-    }
-
-    if (file.type === "application/pdf") {
-      return <FileText size={16} />;
-    }
-
-    return <File size={16} />;
-  };
+  const visibleMessages = messages.filter(
+    (m) => m.role === "USER" || m.role === "ASSISTANT",
+  );
+  const hasMessages = visibleMessages.length > 0;
 
   return (
     <section className="relative flex h-dvh min-h-[500px] flex-col overflow-hidden bg-[#080B0A] text-[#E5F0E8]">
-
-      {/* Background grid */}
-      <div className="pointer-events-none absolute inset-0 opacity-[0.18]"
+      <div
+        className="pointer-events-none absolute inset-0 opacity-[0.18]"
         style={{
           backgroundImage:
             "linear-gradient(rgba(57,255,136,0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(57,255,136,0.035) 1px, transparent 1px)",
@@ -160,25 +204,8 @@ export default function ChatWindow() {
         }}
       />
 
-      {/* Chat header */}
-      <header className="relative z-10 flex h-[68px] shrink-0 items-center justify-between border-b border-[#202B24] bg-[#080B0A]/95 px-4 sm:px-7">
-
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#39FF88]/20 bg-[#39FF88]/[0.06]">
-            <Terminal size={18} className="text-[#39FF88]" />
-          </div>
-
-          <div className="min-w-0">
-            <h2 className="text-sm font-semibold tracking-wide">
-              Mind AI
-            </h2>
-            <p className="font-mono text-[9px] tracking-wider text-[#526057]">
-              {voiceMode ? "VOICE SESSION" : "AI WORKSPACE"}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3">
+      <header className="relative z-10 flex h-[68px] shrink-0 items-center justify-between  bg-[#080B0A]/95 px-4 sm:px-7">
+        <div className="ml-auto flex items-center justify-end gap-3">
           <div className="hidden items-center gap-2 sm:flex">
             <span className="h-1.5 w-1.5 rounded-full bg-[#39FF88]" />
             <span className="font-mono text-[10px] text-[#829188]">
@@ -201,40 +228,29 @@ export default function ChatWindow() {
                 onClick={() => {
                   setMessages([]);
                   setMenuOpen(false);
+                  router.push("/");
                 }}
                 className="w-full px-3 py-2 text-left text-xs text-[#829188] hover:bg-[#141B17] hover:text-[#39FF88]"
               >
-                Clear conversation
+                New chat
               </button>
             </div>
           )}
         </div>
       </header>
 
-      {/* Messages area */}
       <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto">
-
-        {!hasMessages ? (
-          /* Welcome screen */
+        {!hasMessages && !isLoading ? (
           <div className="flex flex-1 flex-col items-center justify-center px-5 pb-10 text-center">
-
-            <div className="mb-7 flex h-16 w-16 items-center justify-center border border-[#39FF88]/20 bg-[#39FF88]/[0.04]">
-              <Terminal size={29} className="text-[#39FF88]" />
-            </div>
-
             <p className="mb-3 font-mono text-[10px] tracking-[0.2em] text-[#39FF88]">
               SYSTEM READY / AWAITING INPUT
             </p>
-
             <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
               What are we working on?
             </h1>
-
             <p className="mt-3 max-w-md text-sm leading-6 text-[#829188]">
-              Ask questions, explore ideas, debug code or upload
-              documents to get started.
+              Ask questions, explore ideas, debug code or start a conversation.
             </p>
-
             <div className="mt-10 grid w-full max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
               {[
                 {
@@ -248,25 +264,26 @@ export default function ChatWindow() {
                   prompt: "Teach me a technical concept step by step.",
                 },
                 {
-                  title: "Analyze a document",
-                  description: "Work with PDFs and uploaded files.",
-                  prompt: "Help me analyze a document.",
+                  title: "Debug an issue",
+                  description: "Find and fix a problem.",
+                  prompt: "Help me debug an issue in my code.",
                 },
                 {
                   title: "Explore an idea",
                   description: "Think through a new project.",
                   prompt: "Help me explore a new project idea.",
                 },
-              ].map((item, index) => (
+              ].map((item) => (
                 <button
-                  key={index}
+                  key={item.title}
+                  type="button"
                   onClick={() => setInput(item.prompt)}
-                  className="border border-[#202B24] bg-[#0D1210]/80 p-4 text-left transition-colors hover:border-[#39FF88]/40 hover:bg-[#111915]"
+                  className="border border-[#202B24] bg-[#0D1210] p-4 text-left transition-colors hover:border-[#39FF88]/30 hover:bg-[#111713]"
                 >
-                  <p className="text-sm font-medium text-[#D4E0D7]">
+                  <p className="text-sm font-medium text-[#E5F0E8]">
                     {item.title}
                   </p>
-                  <p className="mt-1 text-xs text-[#526057]">
+                  <p className="mt-1 text-xs text-[#829188]">
                     {item.description}
                   </p>
                 </button>
@@ -274,140 +291,110 @@ export default function ChatWindow() {
             </div>
           </div>
         ) : (
-          /* Conversation */
-          <div className="mx-auto w-full max-w-3xl space-y-8 px-4 py-8 sm:px-7">
-
-            {messages.map((message) => (
-              <div key={message.id}>
-
-                {message.role === "user" ? (
-                  /* User message - right side */
-                  <div className="flex justify-end">
-                    <div className="max-w-[88%] space-y-2 sm:max-w-[75%]">
-
-                      {message.attachments?.map((attachment) => (
-                        <div
-                          key={attachment.id}
-                          className="flex items-center gap-2 rounded-lg border border-[#39FF88]/20 bg-[#123B27] px-3 py-2"
-                        >
-                          <span className="text-[#39FF88]">
-                            {getFileIcon(attachment.file)}
-                          </span>
-                          <span className="max-w-[180px] truncate text-xs text-[#E5F0E8]">
-                            {attachment.file.name}
-                          </span>
-                        </div>
-                      ))}
-
-                      {message.content && (
-                        <div className="rounded-2xl rounded-br-sm bg-[#123B27] px-4 py-3 text-sm leading-7 text-[#E5F0E8]">
-                          {message.content}
-                        </div>
+          <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6">
+            {isLoading && (
+              <p className="font-mono text-sm text-[#829188]">
+                Loading conversation...
+              </p>
+            )}
+            {visibleMessages.map((message) => {
+              const isUser = message.role === "USER";
+              return (
+                <div
+                  key={message.id}
+                  className={`flex ${isUser ? "justify-end" : "justify-start"}`}
+                >
+                  <div
+                    className={`max-w-[85%] ${isUser ? "items-end" : "items-start"}`}
+                  >
+                    <div
+                      className={`px-4 py-3 text-sm leading-6 ${
+                        isUser
+                          ? "whitespace-pre-wrap bg-[#39FF88]/[0.1] text-[#E5F0E8] border border-[#39FF88]/20"
+                          : "bg-[#0D1210] text-[#E5F0E8] border border-[#202B24]"
+                      }`}
+                    >
+                      {message.status === "FAILED" ? (
+                        "This response failed to generate."
+                      ) : message.content ? (
+                        isUser ? (
+                          message.content
+                        ) : (
+                          <div className="chat-markdown">
+                            <ReactMarkdown
+                              remarkPlugins={[remarkGfm]}
+                              components={{
+                                a: ({ href, children }) => (
+                                  <a
+                                    href={href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                  >
+                                    {children}
+                                  </a>
+                                ),
+                              }}
+                            >
+                              {message.content}
+                            </ReactMarkdown>
+                          </div>
+                        )
+                      ) : (
+                        "(empty response)"
                       )}
-
                     </div>
+                    {!isUser && message.content && (
+                      <button
+                        type="button"
+                        onClick={() => void copyMessage(message.content)}
+                        className="mt-2 inline-flex items-center gap-1 text-[11px] text-[#647269] hover:text-[#39FF88]"
+                      >
+                        <Copy size={12} />
+                        Copy
+                      </button>
+                    )}
                   </div>
-                ) : (
-                  /* AI message - left side */
-                  <div className="flex items-start gap-3">
-
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center border border-[#39FF88]/20 bg-[#39FF88]/[0.06]">
-                      <Terminal size={16} className="text-[#39FF88]" />
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="mb-3 flex items-center gap-2">
-                        <span className="text-xs font-semibold tracking-wide">
-                          MIND AI
-                        </span>
-                        <span className="font-mono text-[9px] text-[#39FF88]">
-                          RESPONSE
-                        </span>
-                      </div>
-
-                      <p className="whitespace-pre-wrap text-sm leading-7 text-[#C3CEC6]">
-                        {message.content}
-                      </p>
-
-                      <div className="mt-4 flex items-center gap-3 text-[#526057]">
-                        <button
-                          onClick={() => copyMessage(message.content)}
-                          aria-label="Copy response"
-                          className="transition-colors hover:text-[#39FF88]"
-                        >
-                          <Copy size={15} />
-                        </button>
-                        <button
-                          aria-label="Like response"
-                          className="transition-colors hover:text-[#39FF88]"
-                        >
-                          <ThumbsUp size={15} />
-                        </button>
-                        <button
-                          aria-label="Dislike response"
-                          className="transition-colors hover:text-[#39FF88]"
-                        >
-                          <ThumbsDown size={15} />
-                        </button>
-                        <button
-                          aria-label="Regenerate response"
-                          className="transition-colors hover:text-[#39FF88]"
-                        >
-                          <RefreshCw size={15} />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
-
-            {/* Loading indicator */}
-            {isSending && (
-              <div className="flex items-center gap-3">
-                <div className="flex h-8 w-8 items-center justify-center border border-[#39FF88]/20 bg-[#39FF88]/[0.06]">
-                  <Terminal size={16} className="text-[#39FF88]" />
                 </div>
-
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs text-[#829188]">
-                    PROCESSING
-                  </span>
-                  <span className="h-1.5 w-1.5 animate-pulse bg-[#39FF88]" />
+              );
+            })}
+            {isSending && (
+              <div className="flex justify-start">
+                <div className="border border-[#202B24] bg-[#0D1210] px-4 py-3 font-mono text-sm text-[#829188]">
+                  Thinking...
                 </div>
               </div>
             )}
-
             <div ref={messagesEndRef} />
           </div>
         )}
       </div>
 
-      {/* Input section */}
-      <div className="relative z-10 shrink-0 border-t border-[#202B24] bg-[#080B0A]/95 px-3 pb-4 pt-4 sm:px-6 sm:pb-6">
+      <div className="relative z-10  bg-[#080B0A]/95 px-4 py-4 sm:px-6">
+        <div className="mx-auto w-full max-w-3xl">
+          {error && (
+            <div className="mb-3 border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+              {error}
+            </div>
+          )}
 
-        <div className="mx-auto max-w-3xl">
-
-          {/* Attachment preview */}
           {attachments.length > 0 && (
             <div className="mb-3 flex flex-wrap gap-2">
-              {attachments.map((attachment) => (
+              {attachments.map((item) => (
                 <div
-                  key={attachment.id}
-                  className="flex max-w-full items-center gap-2 border border-[#202B24] bg-[#0D1210] px-3 py-2"
+                  key={item.id}
+                  className="flex items-center gap-2 border border-[#202B24] bg-[#0D1210] px-3 py-2 text-xs text-[#C8D6CC]"
                 >
                   <span className="text-[#39FF88]">
-                    {getFileIcon(attachment.file)}
+                    {getFileIcon(item.file)}
                   </span>
-
-                  <span className="max-w-[150px] truncate text-xs text-[#D4E0D7]">
-                    {attachment.file.name}
+                  <span className="max-w-[180px] truncate">
+                    {item.file.name}
                   </span>
-
                   <button
-                    onClick={() => removeAttachment(attachment.id)}
-                    aria-label={`Remove ${attachment.file.name}`}
-                    className="text-[#829188] hover:text-red-400"
+                    type="button"
+                    onClick={() => removeAttachment(item.id)}
+                    className="text-[#829188] hover:text-[#E5F0E8]"
+                    aria-label={`Remove ${item.file.name}`}
                   >
                     <X size={14} />
                   </button>
@@ -416,102 +403,65 @@ export default function ChatWindow() {
             </div>
           )}
 
-          {/* Main composer */}
-          <div className="border border-[#303D34] bg-[#0D1210] transition-colors focus-within:border-[#39FF88]/50">
-
+          <div className="border px-4 border-[#202B24] bg-[#0D1210] flex justify-center items-center">
+            <div className="flex items-center gap-1">
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                className="hidden"
+                onChange={handleFileChange}
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="rounded-md p-2 text-[#829188] transition-colors hover:bg-[#141B17] hover:text-[#39FF88]"
+                aria-label="Attach files"
+                title="Attachments not supported yet"
+              >
+                <Paperclip size={18} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setVoiceMode((prev) => !prev)}
+                className={`rounded-md p-2 transition-colors hover:bg-[#141B17] ${
+                  voiceMode
+                    ? "text-[#39FF88]"
+                    : "text-[#829188] hover:text-[#39FF88]"
+                }`}
+                aria-label={
+                  voiceMode ? "Disable voice mode" : "Enable voice mode"
+                }
+                title="Voice mode (UI only)"
+              >
+                {voiceMode ? <MicOff size={18} /> : <Mic size={18} />}
+              </button>
+            </div>
             <textarea
               ref={textareaRef}
               value={input}
               onChange={handleInputChange}
               onKeyDown={handleKeyDown}
-              placeholder="Message Mind AI..."
+              placeholder="Ask Mind AI anything..."
               rows={1}
-              className="max-h-[180px] min-h-[55px] w-full resize-none bg-transparent px-4 pt-4 text-sm leading-6 text-[#E5F0E8] outline-none placeholder:text-[#526057]"
+              className="max-h-[180px] min-h-[56px] w-full resize-none bg-transparent px-4 py-4 text-sm text-[#E5F0E8] outline-none placeholder:text-[#526057]"
             />
-
-            <div className="flex items-center justify-between px-3 pb-3">
-
-              {/* Left controls */}
-              <div className="flex items-center gap-1">
-
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  aria-label="Attach files"
-                  title="Upload files"
-                  className="flex h-9 w-9 items-center justify-center text-[#829188] transition-colors hover:bg-[#18251D] hover:text-[#39FF88]"
-                >
-                  <Plus size={21} />
-                </button>
-
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  multiple
-                  accept="image/*,.pdf,.txt,.doc,.docx,.csv,.xlsx,.pptx,.json,.js,.ts,.tsx,.py,.zip"
-                  onChange={handleFileChange}
-                  className="hidden"
-                />
-
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  title="Attach a file"
-                  aria-label="Attach a file"
-                  className="hidden h-9 w-9 items-center justify-center text-[#829188] transition-colors hover:text-[#39FF88] sm:flex"
-                >
-                  <Paperclip size={17} />
-                </button>
-
-                <span className="ml-1 hidden font-mono text-[9px] text-[#526057] sm:block">
-                  SHIFT + ENTER FOR NEW LINE
-                </span>
-              </div>
-
-              {/* Right controls */}
-              <div className="flex items-center gap-2">
-
-                {/* Voice mode */}
-                <button
-                  type="button"
-                  onClick={() => setVoiceMode((prev) => !prev)}
-                  aria-pressed={voiceMode}
-                  title="Voice mode"
-                  className={`flex h-9 items-center gap-2 border px-3 text-xs transition-colors ${voiceMode
-                      ? "border-[#39FF88]/50 bg-[#39FF88]/10 text-[#39FF88]"
-                      : "border-transparent text-[#829188] hover:border-[#202B24] hover:text-[#39FF88]"
-                    }`}
-                >
-                  {voiceMode ? (
-                    <MicOff size={16} />
-                  ) : (
-                    <Mic size={16} />
-                  )}
-                  <span className="hidden sm:inline">
-                    {voiceMode ? "Exit voice" : "Voice"}
-                  </span>
-                </button>
-
-                {/* Send button */}
-                <button
-                  type="button"
-                  onClick={handleSend}
-                  disabled={
-                    (!input.trim() && attachments.length === 0) ||
-                    isSending
-                  }
-                  aria-label="Send message"
-                  className="flex h-9 w-9 items-center justify-center bg-[#39FF88] text-[#080B0A] transition-colors hover:bg-[#63FFA1] disabled:cursor-not-allowed disabled:opacity-30"
-                >
-                  <ArrowUp size={19} strokeWidth={2.5} />
-                </button>
-              </div>
-            </div>
+            <button
+              type="button"
+              onClick={() => void handleSend()}
+              disabled={
+                isSending ||
+                isLoading ||
+                (!input.trim() && attachments.length === 0)
+              }
+              className="flex h-9 w-12 items-center justify-center bg-[#39FF88] text-[#080B0A] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+              aria-label="Send message"
+            >
+              <ArrowUp size={18} />
+            </button>
           </div>
-
-          {/* Footer note */}
-          <p className="mt-3 text-center font-mono text-[9px] tracking-wide text-[#526057]">
-            MIND AI CAN MAKE MISTAKES. VERIFY IMPORTANT INFORMATION.
+          <p className="mt-2 text-center font-mono text-[10px] text-[#526057]">
+            Mind AI can make mistakes. Check important information.
           </p>
         </div>
       </div>
