@@ -13,10 +13,11 @@ import {
   FileText,
   Image as ImageIcon,
   File,
-  Terminal,
   Copy,
-  MoreHorizontal,
+  Plus,
+  LogOut,
 } from "lucide-react";
+import { clearAuth } from "@/src/lib/auth";
 import {
   createConversation,
   createMessage,
@@ -57,7 +58,6 @@ export default function ChatSection({ conversationId }: ChatSectionProps) {
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [voiceMode, setVoiceMode] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -188,6 +188,26 @@ export default function ChatSection({ conversationId }: ChatSectionProps) {
     }
   };
 
+  const handleNewChat = () => {
+    setMessages([]);
+    setCreatedConversationId(undefined);
+    setInput("");
+    setAttachments([]);
+    setError(null);
+    if (textareaRef.current) textareaRef.current.style.height = "auto";
+    router.push("/");
+  };
+
+  const handleLogout = () => {
+    clearAuth();
+    setMessages([]);
+    setCreatedConversationId(undefined);
+    setInput("");
+    setAttachments([]);
+    setError(null);
+    router.replace("/login");
+  };
+
   const visibleMessages = messages.filter(
     (m) => m.role === "USER" || m.role === "ASSISTANT",
   );
@@ -204,38 +224,35 @@ export default function ChatSection({ conversationId }: ChatSectionProps) {
         }}
       />
 
-      <header className="relative z-10 flex h-[68px] shrink-0 items-center justify-between  bg-[#080B0A]/95 px-4 sm:px-7">
-        <div className="ml-auto flex items-center justify-end gap-3">
-          <div className="hidden items-center gap-2 sm:flex">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#39FF88]" />
-            <span className="font-mono text-[10px] text-[#829188]">
-              SESSION ACTIVE
-            </span>
-          </div>
+      <header className="relative z-10 flex h-[68px] shrink-0 items-center justify-between bg-[#080B0A]/95 px-4 sm:px-7">
+        <div className="hidden items-center gap-2 sm:flex">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#39FF88]" />
+          <span className="font-mono text-[10px] tracking-[0.16em] text-[#829188]">
+            SESSION ACTIVE
+          </span>
+        </div>
 
+        <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setMenuOpen((prev) => !prev)}
-            aria-label="Chat options"
-            className="rounded-md p-2 text-[#829188] transition-colors hover:bg-[#141B17] hover:text-[#39FF88]"
+            onClick={handleNewChat}
+            aria-label="Start new chat"
+            title="New chat"
+            className="inline-flex h-9 items-center gap-2 rounded-md border border-[#202B24] bg-[#0D1210] px-2.5 text-xs font-medium text-[#C8D6CC] transition-colors hover:border-[#39FF88]/35 hover:bg-[#141B17] hover:text-[#39FF88] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#39FF88]/60 sm:px-3"
           >
-            <MoreHorizontal size={20} />
+            <Plus size={15} />
+            <span className="hidden sm:inline">New chat</span>
           </button>
-
-          {menuOpen && (
-            <div className="absolute right-4 top-14 z-30 w-40 border border-[#202B24] bg-[#0D1210] p-1 shadow-xl">
-              <button
-                onClick={() => {
-                  setMessages([]);
-                  setMenuOpen(false);
-                  router.push("/");
-                }}
-                className="w-full px-3 py-2 text-left text-xs text-[#829188] hover:bg-[#141B17] hover:text-[#39FF88]"
-              >
-                New chat
-              </button>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={handleLogout}
+            aria-label="Log out"
+            title="Logout"
+            className="inline-flex h-9 items-center gap-2 rounded-md border border-red-500/20 bg-red-500/[0.04] px-2.5 text-xs font-medium text-[#D7A0A0] transition-colors hover:border-red-400/35 hover:bg-red-500/[0.1] hover:text-red-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-400/60 sm:px-3"
+          >
+            <LogOut size={15} />
+            <span className="hidden sm:inline">Logout</span>
+          </button>
         </div>
       </header>
 
